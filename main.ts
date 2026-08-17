@@ -1,17 +1,24 @@
-// The single-brushstroke studio: an ink brush whose width and darkness are
-// driven entirely by drawing speed, plus a keyboard-operable slider that
-// plays the same physics as a demo stroke for anyone who can't drag a
-// pointer. `ctx` is null under jsdom (no canvas backend in the test env), so
-// every draw call is guarded — the DOM state (status text, stroke count)
-// still updates without it, which is what the spec tests exercise.
+// The single-brushstroke studio: an ink instrument whose width and darkness
+// are driven by drawing speed (or, for the calligraphy tip, by drawing
+// direction), scaled by a tip-size control and coloured by a colour picker.
+// `ctx` is null under jsdom (no canvas backend in the test env), so every
+// draw call is guarded — the DOM state (status text, stroke count) still
+// updates without it, which is what the spec tests exercise.
 
 type Point = { x: number; y: number; t: number };
+type ToolId = "brush" | "marker" | "pen" | "pencil" | "calligraphy";
+
+interface ToolConfig {
+  label: string;
+  minWidth: number;
+  maxWidth: number;
+  minOpacity: number;
+  maxOpacity: number;
+  lineCap: CanvasLineCap;
+}
 
 const canvas = document.querySelector<HTMLCanvasElement>(
   '[data-testid="brush-canvas"]',
-);
-const slider = document.querySelector<HTMLInputElement>(
-  '[data-testid="speed-slider"]',
 );
 const clearButton = document.querySelector<HTMLButtonElement>(
   '[data-testid="clear-button"]',
@@ -19,29 +26,104 @@ const clearButton = document.querySelector<HTMLButtonElement>(
 const status = document.querySelector<HTMLElement>(
   '[data-testid="stroke-status"]',
 );
+const tipSelect = document.querySelector<HTMLSelectElement>(
+  '[data-testid="tip-select"]',
+);
+const sizeSlider = document.querySelector<HTMLInputElement>(
+  '[data-testid="size-slider"]',
+);
+const colorInput = document.querySelector<HTMLInputElement>(
+  '[data-testid="color-input"]',
+);
 
 const ctx = canvas?.getContext("2d") ?? null;
 
-const MIN_WIDTH = 2;
-const MAX_WIDTH = 26;
-const MAX_OPACITY = 0.92;
-const MIN_OPACITY = 0.18;
 // px/ms beyond which a stroke is "as dry as it gets"
 const FAST_REFERENCE_SPEED = 1.4;
+// The nib is held at a fixed angle; a stroke drawn along that angle is at
+// its widest, one drawn across it is at its thinnest.
+const NIB_ANGLE = Math.PI / 4;
+// size-slider's neutral value (1x scale) — matches its default `value`.
+const SIZE_MIDPOINT = 3;
+
+const TOOLS: Record<ToolId, ToolConfig> = {
+  brush: {
+    label: "Ink brush",
+    minWidth: 2,
+    maxWidth: 26,
+    minOpacity: 0.18,
+    maxOpacity: 0.92,
+    lineCap: "round",
+  },
+  marker: {
+    label: "Marker",
+    minWidth: 10,
+    maxWidth: 20,
+    minOpacity: 0.55,
+    maxOpacity: 0.75,
+    lineCap: "square",
+  },
+  pen: {
+    label: "Pen",
+    minWidth: 2,
+    maxWidth: 4,
+    minOpacity: 0.85,
+    maxOpacity: 0.95,
+    lineCap: "round",
+  },
+  pencil: {
+    label: "Pencil",
+    minWidth: 1,
+    maxWidth: 6,
+    minOpacity: 0.25,
+    maxOpacity: 0.55,
+    lineCap: "round",
+  },
+  calligraphy: {
+    label: "Calligraphy",
+    minWidth: 2,
+    maxWidth: 22,
+    minOpacity: 0.75,
+    maxOpacity: 0.95,
+    lineCap: "butt",
+  },
+};
 
 let strokeCount = 0;
 let currentStroke: Point[] = [];
 let pooling: { x: number; y: number; since: number } | null = null;
 let strokeDidPool = false;
+let currentTool: ToolId = "brush";
+let sizeScale = 1;
+let currentColor = "#1a1614";
 
-function widthForSpeed(speedPxPerMs: number): number {
-  const t = Math.min(speedPxPerMs / FAST_REFERENCE_SPEED, 1);
-  return MAX_WIDTH - t * (MAX_WIDTH - MIN_WIDTH);
+function colorWithAlpha(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function opacityForSpeed(speedPxPerMs: number): number {
+function widthForSpeed(speedPxPerMs: number, tool: ToolConfig): number {
   const t = Math.min(speedPxPerMs / FAST_REFERENCE_SPEED, 1);
-  return MAX_OPACITY - t * (MAX_OPACITY - MIN_OPACITY);
+  const min = tool.minWidth * sizeScale;
+  const max = tool.maxWidth * sizeScale;
+  return max - t * (max - min);
+}
+
+function opacityForSpeed(speedPxPerMs: number, tool: ToolConfig): number {
+  const t = Math.min(speedPxPerMs / FAST_REFERENCE_SPEED, 1);
+  return tool.maxOpacity - t * (tool.maxOpacity - tool.minOpacity);
+}
+
+// The calligraphy nib's width comes from stroke direction, not speed: it
+// runs widest along NIB_ANGLE and narrowest across it, like a real flat nib.
+function calligraphyWidth(from: Point, to: Point, tool: ToolConfig): number {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  const alignment = Math.abs(Math.cos(angle - NIB_ANGLE));
+  const min = tool.minWidth * sizeScale;
+  const max = tool.maxWidth * sizeScale;
+  return min + alignment * (max - min);
 }
 
 function classify(avgSpeed: number, pooled: boolean): string {
@@ -53,24 +135,47 @@ function classify(avgSpeed: number, pooled: boolean): string {
   return "swift and dry — the ink barely touched the paper";
 }
 
+function drawGrain(from: Point, to: Point, width: number, opacity: number): void {
+  if (!ctx) return;
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const specks = Math.max(1, Math.round(dist / 2));
+  ctx.fillStyle = colorWithAlpha(currentColor, opacity * 0.5);
+  for (let i = 0; i < specks; i++) {
+    const t = Math.random();
+    const x = from.x + (to.x - from.x) * t + (Math.random() - 0.5) * width * 0.6;
+    const y = from.y + (to.y - from.y) * t + (Math.random() - 0.5) * width * 0.6;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.random() * width * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawSegment(from: Point, to: Point): void {
   if (!ctx) return;
   const dt = Math.max(to.t - from.t, 1);
   const dist = Math.hypot(to.x - from.x, to.y - from.y);
   const speed = dist / dt;
-  ctx.lineCap = "round";
+  const tool = TOOLS[currentTool];
+  const width =
+    currentTool === "calligraphy"
+      ? calligraphyWidth(from, to, tool)
+      : widthForSpeed(speed, tool);
+  const opacity = opacityForSpeed(speed, tool);
+  ctx.lineCap = tool.lineCap;
   ctx.lineJoin = "round";
-  ctx.lineWidth = widthForSpeed(speed);
-  ctx.strokeStyle = `rgba(26, 22, 20, ${opacityForSpeed(speed)})`;
+  ctx.lineWidth = width;
+  ctx.strokeStyle = colorWithAlpha(currentColor, opacity);
   ctx.beginPath();
   ctx.moveTo(from.x, from.y);
   ctx.lineTo(to.x, to.y);
   ctx.stroke();
+
+  if (currentTool === "pencil") drawGrain(from, to, width, opacity);
 }
 
 function poolAt(x: number, y: number, radius: number): void {
   if (!ctx) return;
-  ctx.fillStyle = `rgba(26, 22, 20, ${MAX_OPACITY})`;
+  ctx.fillStyle = colorWithAlpha(currentColor, TOOLS[currentTool].maxOpacity);
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fill();
@@ -93,7 +198,8 @@ function finishStroke(points: Point[], pooled: boolean): void {
   if (points.length < 2 || !status) return;
   strokeCount += 1;
   const label = classify(averageSpeed(points), pooled);
-  status.textContent = `Stroke ${strokeCount}: ${label}.`;
+  const toolLabel = TOOLS[currentTool].label.toLowerCase();
+  status.textContent = `Stroke ${strokeCount} with the ${toolLabel}: ${label}.`;
 }
 
 function pointerPos(canvasEl: HTMLCanvasElement, event: PointerEvent): Point {
@@ -122,7 +228,7 @@ if (canvas) {
       }
       const dwell = point.t - pooling.since;
       if (dwell > 120) {
-        poolAt(pooling.x, pooling.y, Math.min(4 + dwell / 60, MAX_WIDTH));
+        poolAt(pooling.x, pooling.y, Math.min(4 + dwell / 60, TOOLS[currentTool].maxWidth * sizeScale));
         strokeDidPool = true;
       }
     } else {
@@ -150,44 +256,21 @@ if (clearButton && canvas) {
   });
 }
 
-// The demo stroke traces a fixed S-curve at a constant speed set by the
-// slider, so a keyboard-only visitor feels the same width/opacity physics
-// without ever touching a pointer.
-if (slider && canvas) {
-  slider.addEventListener("input", () => {
-    const speedFraction = Number(slider.value) / 100;
-    const speed = speedFraction * FAST_REFERENCE_SPEED * 1.1;
-    const width = canvas.clientWidth || 600;
-    const height = canvas.clientHeight || 260;
-    const steps = 40;
-    const path: Point[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const progress = i / steps;
-      path.push({
-        x: width * 0.1 + progress * width * 0.8,
-        y: height / 2 + Math.sin(progress * Math.PI * 2) * (height * 0.28),
-        t: 0,
-      });
-    }
-    // Time each point by its real distance along the curve — not just the
-    // horizontal spacing — so a segment's speed (and the width/opacity it
-    // drives through the shared draw function) matches the slider's chosen
-    // speed everywhere, including where the sine wave is steep. Using the
-    // x-only spacing here previously inflated the real speed above what the
-    // slider implied, and by a different factor at different canvas widths.
-    const safeSpeed = Math.max(speed, 0.02);
-    for (let i = 1; i < path.length; i++) {
-      const prev = path[i - 1]!;
-      const point = path[i]!;
-      const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
-      point.t = prev.t + Math.max(dist / safeSpeed, 1);
-    }
-    if (ctx) {
-      for (let i = 1; i < path.length; i++) {
-        drawSegment(path[i - 1]!, path[i]!);
-      }
-    }
-    finishStroke(path, false);
+if (tipSelect) {
+  tipSelect.addEventListener("change", () => {
+    if (tipSelect.value in TOOLS) currentTool = tipSelect.value as ToolId;
+  });
+}
+
+if (sizeSlider) {
+  sizeSlider.addEventListener("input", () => {
+    sizeScale = Number(sizeSlider.value) / SIZE_MIDPOINT;
+  });
+}
+
+if (colorInput) {
+  colorInput.addEventListener("input", () => {
+    currentColor = colorInput.value;
   });
 }
 

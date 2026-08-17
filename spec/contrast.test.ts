@@ -21,10 +21,11 @@ const ink = readVar("ink");
 const paper = readVar("paper");
 const paperDark = readVar("paper-dark");
 const seal = readVar("seal");
-// Literal (non-variable) colours used for the hint text and the canvas
-// background — not in :root, so read them from their own rules directly.
-const hintMatch = css.match(/\.instructions,\s*\n\.hint\s*\{\s*\n\s*color:\s*(#[0-9a-fA-F]{6})/);
-if (!hintMatch) throw new Error("hint text colour not found in styles.css");
+// Literal (non-variable) colours used for the instructions text and the
+// canvas background — not in :root, so read them from their own rules
+// directly.
+const hintMatch = css.match(/\.instructions\s*\{\s*\n\s*color:\s*(#[0-9a-fA-F]{6})/);
+if (!hintMatch) throw new Error("instructions text colour not found in styles.css");
 const hint = hintMatch[1]!;
 const canvasBgMatch = css.match(/canvas\s*\{[^}]*background:\s*(#[0-9a-fA-F]{6})/);
 if (!canvasBgMatch) throw new Error("canvas background colour not found in styles.css");
@@ -50,8 +51,8 @@ const pairs = [
   { name: "body text on paper", fg: ink, bg: paper, large: false },
   { name: "body text inside .studio (paper-dark)", fg: ink, bg: paperDark, large: false },
   { name: "status text inside .studio (paper-dark)", fg: ink, bg: paperDark, large: false },
-  { name: "instructions/hint text on paper", fg: hint, bg: paper, large: false },
-  { name: "instructions/hint text on paper-dark", fg: hint, bg: paperDark, large: false },
+  { name: "instructions text on paper", fg: hint, bg: paper, large: false },
+  { name: "instructions text on paper-dark", fg: hint, bg: paperDark, large: false },
   { name: "brand link and body links on paper", fg: seal, bg: paper, large: false },
   { name: "button border/text on paper-dark", fg: seal, bg: paperDark, large: false },
   { name: "button hover/focus text on seal background", fg: paper, bg: seal, large: false },

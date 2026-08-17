@@ -3,32 +3,18 @@ import { resolve } from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 
-// This week's brief requires "a visitor action changes what they see" —
-// the core interaction has to be a mouse/touch drag on the canvas *and* a
-// keyboard-operable equivalent, so these tests assert both are wired into
-// the contract, not just one path to the same effect.
+// The core interaction is a mouse/touch drag on the canvas; these tests
+// assert that path is wired into the contract.
 
 const distPath = resolve("dist/index.html");
 const doc = new JSDOM(readFileSync(distPath, "utf8")).window.document;
 
 describe("the brush studio", () => {
-  it("has a drawable canvas with an accessible name explaining both input paths", () => {
+  it("has a drawable canvas with an accessible name explaining how to draw", () => {
     const canvas = doc.querySelector('[data-testid="brush-canvas"]');
     expect(canvas, "canvas is the core interactive surface").toBeTruthy();
     const label = canvas?.getAttribute("aria-label") ?? "";
     expect(label.toLowerCase()).toContain("drag");
-    expect(label.toLowerCase()).toContain("keyboard");
-  });
-
-  it("offers a keyboard-operable speed control with a real label", () => {
-    const slider = doc.querySelector<HTMLInputElement>(
-      '[data-testid="speed-slider"]',
-    );
-    expect(slider, "keyboard users need a non-pointer path to the same effect").toBeTruthy();
-    expect(slider?.getAttribute("type")).toBe("range");
-    const id = slider?.getAttribute("id");
-    const label = id ? doc.querySelector(`label[for="${id}"]`) : null;
-    expect(label, "slider must have an associated <label>").toBeTruthy();
   });
 
   it("has a live status region that starts with a default message", () => {

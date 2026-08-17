@@ -30,31 +30,45 @@
         <h2 id="studio-heading">Draw a stroke</h2>
         <p class="instructions">
           Drag slowly and the brush pools — dark, wide, saturated. Drag fast
-          and it runs dry — thin, pale, torn. There is no separate "line
-          weight" tool: speed alone is the whole instrument.
+          and it runs dry — thin, pale, torn. Speed still shapes every
+          stroke; pick the tip, size, and colour that shape it too.
         </p>
         <canvas
           data-testid="brush-canvas"
           tabindex="0"
           role="img"
-          aria-label="Ink brush canvas. Drag with a mouse or finger to draw. Use the speed slider below for a keyboard-operable demo stroke."
+          aria-label="Ink brush canvas. Drag with a mouse or finger to draw."
         ></canvas>
         <div class="controls">
           <div class="control">
-            <label for="speed-slider">Demo stroke speed</label>
+            <label for="tip-select">Tip</label>
+            <select id="tip-select" data-testid="tip-select">
+              <option value="brush">Ink brush</option>
+              <option value="marker">Marker</option>
+              <option value="pen">Pen</option>
+              <option value="pencil">Pencil</option>
+              <option value="calligraphy">Calligraphy</option>
+            </select>
+          </div>
+          <div class="control">
+            <label for="size-slider">Tip size</label>
             <input
               type="range"
-              id="speed-slider"
-              data-testid="speed-slider"
+              id="size-slider"
+              data-testid="size-slider"
               min="1"
-              max="100"
-              value="50"
-              aria-describedby="speed-help"
+              max="5"
+              value="3"
             />
-            <span id="speed-help" class="hint"
-              >No mouse? Move this slider to play a demo stroke at that
-              speed.</span
-            >
+          </div>
+          <div class="control">
+            <label for="color-input">Colour</label>
+            <input
+              type="color"
+              id="color-input"
+              data-testid="color-input"
+              value="#1a1614"
+            />
           </div>
           <button type="button" data-testid="clear-button">Clear canvas</button>
         </div>
@@ -64,7 +78,7 @@
           aria-live="polite"
           role="status"
         >
-          No stroke yet — draw one, or move the slider.
+          No stroke yet — draw one.
         </p>
       </section>
 

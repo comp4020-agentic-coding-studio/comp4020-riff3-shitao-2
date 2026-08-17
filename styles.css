@@ -31,7 +31,7 @@ header {
 }
 
 main {
-  max-width: 42rem;
+  max-width: 80rem;
   margin: 0 auto;
 }
 
@@ -57,10 +57,10 @@ h2 {
   font-size: 1.1rem;
 }
 
-.instructions,
-.hint {
+.instructions {
   color: #4a4238;
   font-size: 0.95rem;
+  margin: 0 0 0.5rem;
 }
 
 .prompt {
@@ -72,17 +72,17 @@ a {
 }
 
 section.studio {
-  margin-top: 2rem;
-  padding: 1.25rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
   background: var(--paper-dark);
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border: 1px solid #ded5bc;
+  border-radius: 0.35rem;
 }
 
 canvas {
   display: block;
   width: 100%;
-  height: 260px;
+  height: 380px;
   background: #fbf8f0;
   border: 1px solid var(--line);
   border-radius: 0.25rem;
@@ -107,7 +107,7 @@ canvas:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  flex: 1 1 16rem;
+  flex: 1 1 10rem;
 }
 
 .control label {
@@ -115,8 +115,28 @@ canvas:focus-visible {
   font-weight: 700;
 }
 
+select,
 input[type="range"] {
+  font: inherit;
   width: 100%;
+}
+
+select {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--seal);
+  border-radius: 0.3rem;
+  background: transparent;
+  color: var(--seal);
+}
+
+input[type="color"] {
+  width: 100%;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--seal);
+  border-radius: 0.3rem;
+  background: none;
+  cursor: pointer;
 }
 
 button {
@@ -144,7 +164,11 @@ button:focus-visible {
 
 @media (width <= 30rem) {
   section.studio {
-    padding: 1rem 0.75rem;
+    padding: 0.75rem 0.6rem;
+  }
+
+  canvas {
+    height: 280px;
   }
 
   .controls {
