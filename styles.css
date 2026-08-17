@@ -20,7 +20,11 @@ body {
 }
 
 header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   padding: 1.5rem 0 0.5rem;
+  background: var(--paper);
 }
 
 .brand {
@@ -79,6 +83,10 @@ section.studio {
   border-radius: 0.35rem;
 }
 
+section.studio h2 {
+  margin-top: 0;
+}
+
 canvas {
   display: block;
   width: 100%;
@@ -87,7 +95,10 @@ canvas {
   border: 1px solid var(--line);
   border-radius: 0.25rem;
   touch-action: none;
-  cursor: crosshair;
+  cursor:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path fill='%231a1614' stroke='%23f4efe4' stroke-width='0.75' d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/></svg>")
+      2 22,
+    crosshair;
 }
 
 canvas:focus-visible {
